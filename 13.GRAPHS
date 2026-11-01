@@ -1176,6 +1176,42 @@ class Solution {
     }
 };
 
+34c. https://ideone.com/hBv65u
+class Solution {
+  public:
+    int findParent(int node, vector<int> & parent){
+        if(parent[node]==node) return node;
+        return parent[node]=findParent(parent[node], parent);
+    }
+    void doUnion(int u, int v, int pu, int pv, vector<int> &parent){
+        parent[pu]=pv;
+    }
+    int primMST(vector<vector<vector<int>>> &adj) {
+        // code here
+        int n=adj.size();
+        priority_queue<vector<int>, vector<vector<int>>, greater<vector<int>>> pq;
+        for(int i=0;i<n;i++){
+            for(auto it:adj[i]){
+                pq.push({it[1],i,it[0]});
+            }
+        }
+        int sum=0;
+        vector<int> parent(n);
+        for(int i=0;i<n;i++) parent[i]=i;
+        while(pq.size()){
+            auto it=pq.top();
+            pq.pop();
+            int wt= it[0], u=it[1], v=it[2];
+            int pu=findParent(u, parent), pv=findParent(v, parent);
+            if(pu!=pv){
+                doUnion(u,v,pu,pv, parent);
+                sum+=wt;
+            }
+        }
+        return sum;
+    }
+};
+
 35. https://ideone.com/jZ2sxp
 class DisjointSet{
 	vector<int> rank,parent;
