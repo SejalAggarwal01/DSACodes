@@ -67,32 +67,43 @@ int frogJump(int n, vector<int> &heights)
 }
 
 5. https://ideone.com/9nnEyc
-    // int minCost(vector<int>& height, int ind, int k,int dp[],int mini) {
-    //     if(ind==0) return 0;
-    //     if(dp[ind]!=0) return dp[ind];
-    //     for(int i=1;i<=k;i++){
-    //         if(ind-i<0) break;
-    //         if(dp[ind-i]==0) dp[ind-i]=minCost(height,ind-i,k,dp,mini);
-    //         mini=min(mini,dp[ind-i]+abs(height[ind]-height[ind-i]));
-    //     }
-    //     return dp[ind]=mini;
-    // }
-    int minimizeCost(vector<int>& height, int k) {
-        // int dp[n]={0},mini=INT_MAX;
-        // return minCost(height,n-1,k,dp,mini);
-        int n=height.size();
-        int dp[n];
-        dp[0]=0;
-        for(int i=1;i<n;i++){
-            int mini=INT_MAX;
+class Solution {
+  public:
+    int minCost(int i, vector<int>& arr, vector<int>& dp,int k){
+        if(i==arr.size()-1) return dp[i]=0;
+        if(dp[i]!=1e9) return dp[i];
+        int mini=1e9;
+        for(int j=1;j<=k;j++){
+            if(i+j<arr.size())
+            mini=min(mini,minCost(i+j,arr,dp,k)+abs(arr[i+j]-arr[i]));
+        }
+        return dp[i]=mini;
+    }
+    int minimizeCost(int k, vector<int>& arr) {
+        // code here
+        int n=arr.size();
+        vector<int> dp(n,1e9);
+        return minCost(0,arr,dp,k);
+    }
+};
+class Solution {
+  public:
+    int minimizeCost(int k, vector<int>& arr) {
+        // code here
+        int n=arr.size();
+        vector<int> dp(n,1e9);
+        dp[n-1]=0;
+        for(int i=n-2;i>=0;i--){
+            int mini=1e9;
             for(int j=1;j<=k;j++){
-                if(i-j<0) break;
-                mini=min(mini,dp[i-j]+abs(height[i]-height[i-j]));
+                if(i+j<arr.size()) 
+                    mini=min(mini,dp[i+j]+abs(arr[i+j]-arr[i]));
             }
             dp[i]=mini;
         }
-        return dp[n-1];
+        return dp[0];
     }
+};
 
 6. https://ideone.com/hhBxlD
 	int findMax(int *arr, int dp[],int ind){
