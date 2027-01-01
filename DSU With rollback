@@ -1,0 +1,272 @@
+DSU With rollback
+
+#include <bits/stdc++.h>
+using namespace std;
+
+struct Log {
+    int timestamp;
+    int u, v;
+    bool connect;  // true = connect, false = unfriend
+};
+
+// ----------------------------------
+// 1. DSU with Rollback
+// ----------------------------------
+
+struct DSU {
+    vector<int> parent, sz;
+
+    // Stores {child, root, old size of root}
+    vector<tuple<int, int, int>> history;
+
+    int components;
+
+    DSU(int n) {
+        parent.resize(n);
+        sz.assign(n, 1);
+
+        iota(parent.begin(), parent.end(), 0);
+
+        components = n;
+    }
+
+    // No path compression
+    int find(int x) {
+        while (parent[x] != x) {
+            x = parent[x];
+        }
+
+        return x;
+    }
+
+    void unite(int u, int v) {
+        u = find(u);
+        v = find(v);
+
+        if (u == v) return;
+
+        // Union by size
+        if (sz[u] < sz[v]) {
+            swap(u, v);
+        }
+
+        // Save changes before modifying DSU
+        history.push_back({v, u, sz[u]});
+
+        parent[v] = u;
+        sz[u] += sz[v];
+
+        components--;
+    }
+
+    // Save current history position
+    int snapshot() {
+        return history.size();
+    }
+
+    // Undo all unions after the snapshot
+    void rollback(int snap) {
+        while ((int)history.size() > snap) {
+
+            auto [child, root, oldSize] = history.back();
+
+            history.pop_back();
+
+            parent[child] = child;
+            sz[root] = oldSize;
+
+            components++;
+        }
+    }
+};
+
+// ----------------------------------
+// 2. Segment Tree over Time
+// ----------------------------------
+
+struct SegmentTree {
+    int n;
+
+    vector<vector<pair<int, int>>> tree;
+
+    SegmentTree(int n) {
+        this->n = n;
+        tree.resize(4 * n);
+    }
+
+    // Add an edge to all segment tree nodes
+    // completely covered by [ql, qr)
+    void addEdge(int node, int l, int r,
+                 int ql, int qr, pair<int, int> edge) {
+
+        if (qr <= l || r <= ql)
+            return;
+
+        if (ql <= l && r <= qr) {
+            tree[node].push_back(edge);
+            return;
+        }
+
+        int mid = l + (r - l) / 2;
+
+        addEdge(node * 2, l, mid, ql, qr, edge);
+        addEdge(node * 2 + 1, mid, r, ql, qr, edge);
+    }
+
+    void addEdge(int l, int r, pair<int, int> edge) {
+        if (l < r) {
+            addEdge(1, 0, n, l, r, edge);
+        }
+    }
+
+    // Traverse segment tree with rollback DSU
+    void dfs(int node, int l, int r,
+             DSU& dsu, vector<int>& componentsAtTime) {
+
+        // Save current DSU state
+        int snap = dsu.snapshot();
+
+        // Apply all edges stored at this segment tree node
+        for (auto [u, v] : tree[node]) {
+            dsu.unite(u, v);
+        }
+
+        if (r - l == 1) {
+
+            // Leaf represents one timestamp
+            componentsAtTime[l] = dsu.components;
+
+        } else {
+
+            int mid = l + (r - l) / 2;
+
+            dfs(node * 2, l, mid, dsu, componentsAtTime);
+
+            dfs(node * 2 + 1, mid, r, dsu, componentsAtTime);
+        }
+
+        // Restore DSU before leaving this node
+        dsu.rollback(snap);
+    }
+};
+
+// ----------------------------------
+// 3. Main Solution
+// ----------------------------------
+
+int earliestConnectedTimestamp(int n, vector<Log>& logs) {
+
+    if (n == 1) {
+        if (logs.empty()) return 0;
+    }
+
+    if (logs.empty()) return -1;
+
+    // Sort logs by timestamp
+    sort(logs.begin(), logs.end(),
+         [](const Log& a, const Log& b) {
+             return a.timestamp < b.timestamp;
+         });
+
+    // Group logs with the same timestamp
+    vector<int> timestamps;
+    vector<vector<Log>> events;
+
+    for (auto& log : logs) {
+
+        if (timestamps.empty() ||
+            timestamps.back() != log.timestamp) {
+
+            timestamps.push_back(log.timestamp);
+            events.push_back({});
+        }
+
+        events.back().push_back(log);
+    }
+
+    int T = timestamps.size();
+
+    SegmentTree seg(T);
+
+    // Edge -> starting time index
+    map<pair<int, int>, int> active;
+
+    // ----------------------------------
+    // Step 1: Build active intervals
+    // ----------------------------------
+
+    for (int t = 0; t < T; t++) {
+
+        for (auto& log : events[t]) {
+
+            int u = min(log.u, log.v);
+            int v = max(log.u, log.v);
+
+            pair<int, int> edge = {u, v};
+
+            if (log.connect) {
+
+                active[edge] = t;
+
+            } else {
+
+                // Edge was active from start to t
+                int start = active[edge];
+
+                seg.addEdge(start, t, edge);
+
+                active.erase(edge);
+            }
+        }
+    }
+
+    // Edges still active at the end
+    for (auto& [edge, start] : active) {
+
+        seg.addEdge(start, T, edge);
+    }
+
+    // ----------------------------------
+    // Step 2: Traverse segment tree
+    // ----------------------------------
+
+    DSU dsu(n);
+
+    vector<int> componentsAtTime(T);
+
+    seg.dfs(1, 0, T, dsu, componentsAtTime);
+
+    // ----------------------------------
+    // Step 3: Find earliest connected time
+    // ----------------------------------
+
+    for (int t = 0; t < T; t++) {
+
+        if (componentsAtTime[t] == 1) {
+            return timestamps[t];
+        }
+    }
+
+    return -1;
+}
+
+// ----------------------------------
+// 4. Driver Code
+// ----------------------------------
+
+int main() {
+
+    int n = 4;
+
+    vector<Log> logs = {
+        {1, 0, 1, true},   // Connect 0-1
+        {2, 1, 2, true},   // Connect 1-2
+        {3, 0, 1, false},  // Unfriend 0-1
+        {4, 2, 3, true},   // Connect 2-3
+        {5, 0, 1, true}    // Connect 0-1
+    };
+
+    cout << earliestConnectedTimestamp(n, logs) << endl;
+
+    return 0;
+}
